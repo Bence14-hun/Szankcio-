@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FiveM Szankció Kalkulátor</title>
+
+<style>
+body{
+    margin:0;
+    font-family:'Segoe UI',sans-serif;
+    background:linear-gradient(135deg,#0a192f,#0f2a4d);
+    color:white;
+}
+.container{display:flex;flex-wrap:wrap;padding:20px;gap:20px;}
+.left-panel{
+    width:320px;
+    background:#112240;
+    padding:20px;
+    border-radius:15px;
+    box-shadow:0 0 20px rgba(0,150,255,0.2);
+}
+input[type=number]{
+    width:100%;padding:10px;border-radius:8px;border:none;
+    margin-bottom:15px;font-size:16px;
+}
+.box{
+    background:#0f3057;
+    padding:15px;border-radius:12px;margin-bottom:15px;
+}
+.value{font-size:22px;font-weight:bold;margin-top:5px;}
+.blue{color:#00bfff;} .green{color:#00ffcc;} .red{color:#ff4d4d;}
+button{
+    width:100%;padding:12px;border:none;border-radius:10px;
+    font-weight:bold;cursor:pointer;margin-top:10px;font-size:15px;
+}
+.copy{background:#00bfff;color:white;}
+.clear{background:#ff4d4d;color:white;}
+.right-panel{flex:1;}
+.section{
+    background:#112240;border-radius:15px;margin-bottom:15px;
+    overflow:hidden;box-shadow:0 0 15px rgba(0,150,255,0.15);
+}
+.section-header{
+    padding:15px;cursor:pointer;font-weight:bold;
+    background:#0f3057;display:flex;justify-content:space-between;
+}
+.section-content{padding:15px;display:none;}
+.rule{margin-bottom:15px;padding-bottom:15px;
+    border-bottom:1px solid rgba(255,255,255,0.1);}
+input[type=range]{width:100%;}
+.range-value{text-align:right;font-weight:bold;color:#00bfff;}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+<div class="left-panel">
+<input type="number" id="playerId" placeholder="Player ID">
+
+<div class="box">
+<div>BÜNTETÉS (MIN)</div>
+<div class="value blue" id="minValue">0 perc</div>
+</div>
+
+<div class="box">
+<div>BÜNTETÉS (MAX)</div>
+<div class="value blue" id="maxValue">0 perc</div>
+</div>
+
+<div class="box">
+<div>VÉGLEGES ÉRTÉK</div>
+<div class="value green" id="finalValue">0 perc</div>
+</div>
+
+<button class="copy" onclick="copyResult()">MÁSOLÁS</button>
+<button class="clear" onclick="resetAll()">TÖRLÉS</button>
+</div>
+
+<div class="right-panel" id="rulesContainer"></div>
+
+</div>
+
+<script>
+
+const rulesData = [
+
+{
+title:"I. Paragráfus - Alap Szankciók",
+rules:[
+["Non RP",280,370],
+["PowerGaming (PG)",220,300],
+["DeathMatch (DM)",250,350],
+["DriverBy (DB)",250,320],
+["MetaGaming (MG)",150,240],
+["RevengeKill (RK)",240,300],
+["Nem Reális Közlekedés (NRK)",200,250],
+["Spawn Kill (SK)",150,250],
+["Spawn Rob (SR)",200,270],
+["Force RP (FORP)",230,310],
+["Hanyag RP",150,300]
+]
+},
+
+{
+title:"II. Paragráfus - Halállal és RP-vel kapcsolatos",
+rules:[
+["Halál Alóli Kilépés (HAK)",400,400],
+["Halál Előtti Kilépés (HEK)",200,300],
+["RP alóli kilépés (RPK)",200,350],
+["Öngyilkos RP",220,270],
+["Team Kill (TK)",300,300],
+["Szereptévesztés",220,350],
+["Publikus területről való rablás",200,350],
+["Rablás Szabályzat megszegése",100,300]
+]
+},
+
+{
+title:"III. Paragráfus - Viselkedés és OOC",
+rules:[
+["IC-OOC Keverése",100,200],
+["OOC chat nem megfelelő használat",100,300],
+["OOC minősítés",200,500],
+["Tiszteletlenség (OOC)",150,250],
+["Közösségrombolás",300,500],
+["Funolás",300,300],
+["Szerverszabályzat Megszegése",50,450]
+]
+},
+
+{
+title:"IV. Paragráfus - Admin ügyek",
+rules:[
+["Adminnak való Hazudás",150,250],
+["Adminisztrátori eljárás akadályozása",100,300],
+["Admin Szidás",300,500],
+["Admin szembeni ölési kísérlet",150,200],
+["Helytelen Report Használat",50,100]
+]
+},
+
+{
+title:"V. Paragráfus - Súlyos kihágások",
+rules:[
+["Bug Kihasználás",300,400],
+["Csaló Program használata","perma","perma"],
+["Szerver Szidás","perma","perma"]
+]
+}
+
+];
+
+const container=document.getElementById("rulesContainer");
+
+rulesData.forEach(section=>{
+let sectionDiv=document.createElement("div");
+sectionDiv.className="section";
+
+let header=document.createElement("div");
+header.className="section-header";
+header.innerHTML=section.title+" <span>▼</span>";
+header.onclick=()=>{
+let content=sectionDiv.querySelector(".section-content");
+content.style.display=content.style.display==="block"?"none":"block";
+};
+
+let content=document.createElement("div");
+content.className="section-content";
+
+section.rules.forEach(rule=>{
+let ruleDiv=document.createElement("div");
+ruleDiv.className="rule";
+
+if(rule[1]==="perma"){
+ruleDiv.innerHTML=`
+<label>
+<input type="checkbox" data-name="${rule[0]}" onchange="calculate()"> 
+${rule[0]} (Örökös kitiltás)
+</label>`;
+}else{
+ruleDiv.innerHTML=`
+<label>
+<input type="checkbox" data-name="${rule[0]}" onchange="toggleRule(this)"> 
+${rule[0]} (${rule[1]} - ${rule[2]} perc)
+</label>
+<input type="range" min="${rule[1]}" max="${rule[2]}" value="${rule[1]}" disabled oninput="updateSlider(this)">
+<div class="range-value">${rule[1]} perc</div>`;
+}
+
+content.appendChild(ruleDiv);
+});
+
+sectionDiv.appendChild(header);
+sectionDiv.appendChild(content);
+container.appendChild(sectionDiv);
+});
+
+function toggleRule(cb){
+let slider=cb.closest('.rule').querySelector('input[type=range]');
+slider.disabled=!cb.checked;
+calculate();
+}
+
+function updateSlider(slider){
+slider.nextElementSibling.innerText=slider.value+" perc";
+calculate();
+}
+
+function calculate(){
+let min=0,max=0,final=0;
+let perma=false;
+
+document.querySelectorAll('.rule').forEach(rule=>{
+let cb=rule.querySelector('input[type=checkbox]');
+let slider=rule.querySelector('input[type=range]');
+
+if(cb.checked){
+if(slider){
+min+=parseInt(slider.min);
+max+=parseInt(slider.max);
+final+=parseInt(slider.value);
+}else{
+perma=true;
+}
+}
+});
+
+if(perma){
+minValue.innerText="Örökös";
+maxValue.innerText="Örökös";
+finalValue.innerHTML="<span class='red'>ÖRÖKÖS KITILTÁS</span>";
+return;
+}
+
+minValue.innerText=min+" perc";
+maxValue.innerText=max+" perc";
+finalValue.innerText=final+" perc";
+}
+
+function copyResult(){
+let player=document.getElementById("playerId").value || "ID";
+let finalText=finalValue.innerText;
+
+let reasons=[];
+document.querySelectorAll('.rule').forEach(rule=>{
+let cb=rule.querySelector('input[type=checkbox]');
+if(cb.checked){ reasons.push(cb.dataset.name); }
+});
+
+if(reasons.length===0){
+alert("Nincs kiválasztva szabály!");
+return;
+}
+
+let command;
+
+if(finalText.includes("ÖRÖKÖS")){
+command=`/kozi ${player} ÖRÖKÖS ${reasons.join(", ")}`;
+}else{
+let amount=parseInt(finalText);
+command=`/kozi ${player} ${amount} ${reasons.join(", ")}`;
+}
+
+navigator.clipboard.writeText(command);
+alert("Parancs kimásolva!");
+}
+
+function resetAll(){
+document.querySelectorAll('input[type=checkbox]').forEach(cb=>cb.checked=false);
+document.querySelectorAll('input[type=range]').forEach(sl=>{
+sl.disabled=true;
+sl.value=sl.min;
+sl.nextElementSibling.innerText=sl.min+" perc";
+});
+calculate();
+}
+
+</script>
+
+</body>
+</html>
